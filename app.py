@@ -962,13 +962,13 @@ with aba_inicio:
     with st.container(border=True, key="forum_cta_box"):
         col_texto, col_acao = st.columns([2.6, 1.0], vertical_alignment="center")
         with col_texto:
-            st.markdown("<h2>🤝 Seu bairro precisa de um Fórum do Idoso?</h2>", unsafe_allow_html=True)
+            st.markdown("<h2> Seu bairro precisa de um Fórum do Idoso?</h2>", unsafe_allow_html=True)
             st.markdown("<p>Conte para nós. O cadastro é simples e ajuda a identificar pessoas interessadas em organizar a participação social no bairro.</p>", unsafe_allow_html=True)
         with col_acao:
             if st.button("📣 CADASTRAR INTERESSE", use_container_width=True, key="btn_abrir_forum_inicio"):
                 modal_cadastro_forum()
 
-    st.markdown("### 🧭 O que você encontra aqui")
+    st.markdown("###  O que você encontra aqui")
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown('<div class="idoso-card"><h4>📋 Cronograma</h4><p>Consulte informações organizadas por distrito e acompanhe os dados disponíveis.</p></div>', unsafe_allow_html=True)
