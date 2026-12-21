@@ -7,9 +7,16 @@ import os
 import re
 import io
 import time
+from datetime import datetime
 import requests
 import fitz  # PyMuPDF
 from PIL import Image
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
 # Configuração da página
 st.set_page_config(page_title="Painel de Gestão - Defesa do Idoso SP", layout="wide")
@@ -140,6 +147,95 @@ def salvar_aba(df, nome_aba):
         st.error(f"Erro ao salvar na aba {nome_aba}: {e}")
         return False
 
+# --- CADASTRO DE INTERESSE EM FÓRUM DO IDOSO ---
+DISTRITOS_SP = [
+    "Água Rasa", "Alto de Pinheiros", "Anhanguera", "Aricanduva", "Artur Alvim",
+    "Barra Funda", "Bela Vista", "Belém", "Bom Retiro", "Brás", "Brasilândia",
+    "Butantã", "Cachoeirinha", "Cambuci", "Campo Belo", "Campo Grande", "Campo Limpo",
+    "Cangaíba", "Capão Redondo", "Carrão", "Casa Verde", "Cidade Ademar", "Cidade Dutra",
+    "Cidade Líder", "Cidade Tiradentes", "Consolação", "Cursino", "Ermelino Matarazzo",
+    "Freguesia do Ó", "Grajaú", "Guaianases", "Iguatemi", "Ipiranga", "Itaim Bibi",
+    "Itaim Paulista", "Itaquera", "Jabaquara", "Jaçanã", "Jaguara", "Jaguaré", "Jaraguá",
+    "Jardim Ângela", "Jardim Helena", "Jardim Paulista", "Jardim São Luís", "José Bonifácio",
+    "Lajeado", "Lapa", "Liberdade", "Limão", "Mandaqui", "Marsilac", "Moema", "Mooca",
+    "Morumbi", "Parelheiros", "Pari", "Parque do Carmo", "Pedreira", "Penha", "Perdizes",
+    "Perus", "Pinheiros", "Pirituba", "Ponte Rasa", "Raposo Tavares", "República", "Rio Pequeno",
+    "Sacomã", "Santa Cecília", "Santana", "Santo Amaro", "Sapopemba", "Saúde", "São Domingos",
+    "São Lucas", "São Mateus", "São Miguel Paulista", "São Rafael", "Sé", "Socorro", "Tatuapé",
+    "Tremembé", "Tucuruvi", "Vila Andrade", "Vila Curuçá", "Vila Formosa", "Vila Guilherme",
+    "Vila Jacuí", "Vila Leopoldina", "Vila Maria", "Vila Mariana", "Vila Matilde", "Vila Medeiros",
+    "Vila Prudente", "Vila Sônia"
+]
+
+SUBPREFEITURAS_SP = [
+    "Aricanduva/Formosa/Carrão", "Butantã", "Campo Limpo", "Capela do Socorro",
+    "Casa Verde/Cachoeirinha", "Cidade Ademar", "Cidade Tiradentes", "Ermelino Matarazzo",
+    "Freguesia/Brasilândia", "Guaianases", "Ipiranga", "Itaim Paulista", "Itaquera", "Jabaquara",
+    "Jaçanã/Tremembé", "Lapa", "M'Boi Mirim", "Mooca", "Parelheiros", "Penha", "Perus/Anhanguera",
+    "Pinheiros", "Pirituba/Jaraguá", "Santana/Tucuruvi", "Santo Amaro", "São Mateus",
+    "São Miguel Paulista", "Sapopemba", "Sé", "Vila Maria/Vila Guilherme", "Vila Mariana", "Vila Prudente"
+]
+
+MAPA_DISTRITO_SUBPREFEITURA = {
+    "Água Rasa": "Mooca", "Alto de Pinheiros": "Pinheiros", "Anhanguera": "Perus/Anhanguera",
+    "Aricanduva": "Aricanduva/Formosa/Carrão", "Artur Alvim": "Penha", "Barra Funda": "Lapa",
+    "Bela Vista": "Sé", "Belém": "Mooca", "Bom Retiro": "Sé", "Brás": "Mooca",
+    "Brasilândia": "Freguesia/Brasilândia", "Butantã": "Butantã", "Cachoeirinha": "Casa Verde/Cachoeirinha",
+    "Cambuci": "Sé", "Campo Belo": "Santo Amaro", "Campo Grande": "Santo Amaro", "Campo Limpo": "Campo Limpo",
+    "Cangaíba": "Penha", "Capão Redondo": "Campo Limpo", "Carrão": "Aricanduva/Formosa/Carrão",
+    "Casa Verde": "Casa Verde/Cachoeirinha", "Cidade Ademar": "Cidade Ademar", "Cidade Dutra": "Capela do Socorro",
+    "Cidade Líder": "Itaquera", "Cidade Tiradentes": "Cidade Tiradentes", "Consolação": "Sé",
+    "Cursino": "Ipiranga", "Ermelino Matarazzo": "Ermelino Matarazzo", "Freguesia do Ó": "Freguesia/Brasilândia",
+    "Grajaú": "Capela do Socorro", "Guaianases": "Guaianases", "Iguatemi": "São Mateus", "Ipiranga": "Ipiranga",
+    "Itaim Bibi": "Pinheiros", "Itaim Paulista": "Itaim Paulista", "Itaquera": "Itaquera", "Jabaquara": "Jabaquara",
+    "Jaçanã": "Jaçanã/Tremembé", "Jaguara": "Lapa", "Jaguaré": "Lapa", "Jaraguá": "Pirituba/Jaraguá",
+    "Jardim Ângela": "M'Boi Mirim", "Jardim Helena": "São Miguel Paulista", "Jardim Paulista": "Pinheiros",
+    "Jardim São Luís": "M'Boi Mirim", "José Bonifácio": "Itaquera", "Lajeado": "Guaianases", "Lapa": "Lapa",
+    "Liberdade": "Sé", "Limão": "Casa Verde/Cachoeirinha", "Mandaqui": "Santana/Tucuruvi", "Marsilac": "Parelheiros",
+    "Moema": "Vila Mariana", "Mooca": "Mooca", "Morumbi": "Butantã", "Parelheiros": "Parelheiros", "Pari": "Mooca",
+    "Parque do Carmo": "Itaquera", "Pedreira": "Cidade Ademar", "Penha": "Penha", "Perdizes": "Lapa", "Perus": "Perus/Anhanguera",
+    "Pinheiros": "Pinheiros", "Pirituba": "Pirituba/Jaraguá", "Ponte Rasa": "Ermelino Matarazzo",
+    "Raposo Tavares": "Butantã", "República": "Sé", "Rio Pequeno": "Butantã", "Sacomã": "Ipiranga",
+    "Santa Cecília": "Sé", "Santana": "Santana/Tucuruvi", "Santo Amaro": "Santo Amaro", "Sapopemba": "Sapopemba",
+    "Saúde": "Vila Mariana", "São Domingos": "Pirituba/Jaraguá", "São Lucas": "Vila Prudente", "São Mateus": "São Mateus",
+    "São Miguel Paulista": "São Miguel Paulista", "São Rafael": "São Mateus", "Sé": "Sé", "Socorro": "Capela do Socorro",
+    "Tatuapé": "Mooca", "Tremembé": "Jaçanã/Tremembé", "Tucuruvi": "Santana/Tucuruvi", "Vila Andrade": "Campo Limpo",
+    "Vila Curuçá": "Itaim Paulista", "Vila Formosa": "Aricanduva/Formosa/Carrão", "Vila Guilherme": "Vila Maria/Vila Guilherme",
+    "Vila Jacuí": "São Miguel Paulista", "Vila Leopoldina": "Lapa", "Vila Maria": "Vila Maria/Vila Guilherme",
+    "Vila Mariana": "Vila Mariana", "Vila Matilde": "Penha", "Vila Medeiros": "Vila Maria/Vila Guilherme",
+    "Vila Prudente": "Vila Prudente", "Vila Sônia": "Butantã"
+}
+
+def formatar_cpf(valor):
+    numeros = re.sub(r"\D", "", str(valor))[:11]
+    if len(numeros) == 11:
+        return f"{numeros[:3]}.{numeros[3:6]}.{numeros[6:9]}-{numeros[9:]}"
+    return str(valor).strip()
+
+def formatar_telefone(valor):
+    numeros = re.sub(r"\D", "", str(valor))[:11]
+    if len(numeros) == 11:
+        return f"({numeros[:2]}) {numeros[2:7]}-{numeros[7:]}"
+    if len(numeros) == 10:
+        return f"({numeros[:2]}) {numeros[2:6]}-{numeros[6:]}"
+    return str(valor).strip()
+
+def registrar_cadastro_forum(dados):
+    try:
+        if sh is None:
+            return False, "Não foi possível conectar ao Google Sheets."
+        nome_aba = "cadastro_foruns"
+        try:
+            worksheet = sh.worksheet(nome_aba)
+        except gspread.exceptions.WorksheetNotFound:
+            worksheet = sh.add_worksheet(title=nome_aba, rows="1000", cols="40")
+            worksheet.append_row(list(dados.keys()), value_input_option="USER_ENTERED")
+        worksheet.append_row(list(dados.values()), value_input_option="USER_ENTERED")
+        st.cache_data.clear()
+        return True, "Cadastro enviado com sucesso!"
+    except Exception as e:
+        return False, f"Erro ao gravar o cadastro: {e}"
+
 # --- CARGA E CRUZAMENTO INICIAL DOS DADOS ---
 def inicializar_planilha_se_vazia():
     df_cons = ler_aba("conselheiros")
@@ -228,6 +324,8 @@ SENHAS_VALIDAS = ["kico21688", "res1aaa", "res2aaa"]
 
 if "modo_edicao" not in st.session_state:
     st.session_state["modo_edicao"] = False
+if "mostrar_form_forum" not in st.session_state:
+    st.session_state["mostrar_form_forum"] = False
 
 # --- FUNÇÃO PARA CONVERTER DF PARA EXCEL SELECIONANDO COLUNAS ---
 def df_para_excel(df, colunas_selecionadas=None):
@@ -235,6 +333,191 @@ def df_para_excel(df, colunas_selecionadas=None):
     df_export = df[colunas_selecionadas].copy() if colunas_selecionadas else df.copy()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
         df_export.to_excel(writer, index=False, sheet_name='Relatorio')
+    return output.getvalue()
+
+
+def gerar_pdf_cadastros_foruns(df, titulo="Relatório de Cadastros de Fóruns do Idoso", resumo=None):
+    """Gera PDF legível, com cada cadastro em uma ficha para evitar sobreposição de colunas."""
+    output = io.BytesIO()
+    doc = SimpleDocTemplate(
+        output,
+        pagesize=A4,
+        rightMargin=32,
+        leftMargin=32,
+        topMargin=32,
+        bottomMargin=32,
+        title=titulo,
+        author="Painel de Gestão - Defesa do Idoso SP",
+    )
+    styles = getSampleStyleSheet()
+    titulo_style = ParagraphStyle(
+        "TituloRelatorio",
+        parent=styles["Title"],
+        alignment=TA_CENTER,
+        fontSize=18,
+        leading=22,
+        spaceAfter=8,
+    )
+    subtitulo_style = ParagraphStyle(
+        "SubtituloRelatorio",
+        parent=styles["BodyText"],
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor("#555555"),
+        spaceAfter=12,
+    )
+    secao_style = ParagraphStyle(
+        "SecaoRelatorio",
+        parent=styles["Heading2"],
+        fontSize=12,
+        leading=15,
+        textColor=colors.HexColor("#1f4e78"),
+        spaceBefore=4,
+        spaceAfter=6,
+    )
+    campo_style = ParagraphStyle("Campo", parent=styles["BodyText"], fontSize=8.5, leading=11)
+    valor_style = ParagraphStyle("Valor", parent=styles["BodyText"], fontSize=8.5, leading=11)
+
+    elementos = [
+        Paragraph(titulo, titulo_style),
+        Paragraph(f"Gerado em: {datetime.now().strftime('%d/%m/%Y às %H:%M')}", subtitulo_style),
+    ]
+
+    if resumo:
+        tabela_resumo = Table(
+            [["Indicador", "Quantidade"]] + [[str(k), str(v)] for k, v in resumo.items()],
+            colWidths=[330, 100],
+            repeatRows=1,
+        )
+        tabela_resumo.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2f5597")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("GRID", (0, 0), (-1, -1), .4, colors.grey),
+            ("ALIGN", (1, 1), (1, -1), "CENTER"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.whitesmoke, colors.HexColor("#eef3f8")]),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        elementos += [tabela_resumo, Spacer(1, 14)]
+
+    if df is None or df.empty:
+        elementos.append(Paragraph("Nenhum cadastro encontrado para os filtros selecionados.", styles["BodyText"]))
+    else:
+        dfp = df.copy().fillna("")
+        nomes = {
+            "id_cadastro": "ID do cadastro", "data_cadastro": "Data do cadastro", "status": "Status",
+            "distrito": "Distrito", "subprefeitura": "Subprefeitura", "nome_interessado": "Interessado",
+            "cpf": "CPF", "email": "E-mail", "telefone": "Telefone", "nome_forum_proposto": "Fórum proposto",
+            "nome_forum_existente": "Fórum existente", "endereco_forum": "Endereço do Fórum",
+            "pessoas_interessadas": "Pessoas interessadas", "forma_contato": "Forma preferencial de contato",
+            "horario_contato": "Melhor horário para contato", "observacoes": "Observações",
+            "motivacao": "Motivação", "assuntos_prioritarios": "Assuntos prioritários",
+            "local_reunioes": "Local para reuniões", "local_disponivel": "Local disponível",
+        }
+        ordem = [c for c in nomes if c in dfp.columns]
+        extras = [c for c in dfp.columns if c not in ordem and c != "data_cadastro_dt"]
+        ordem += extras
+
+        for n, (_, row) in enumerate(dfp.iterrows(), 1):
+            elementos.append(Paragraph(f"Cadastro #{n}", secao_style))
+            linhas = []
+            for col in ordem:
+                valor = str(row.get(col, "")).strip()
+                if not valor or valor.lower() == "nan":
+                    continue
+                # Escapa caracteres especiais para o Paragraph do ReportLab.
+                valor = valor.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                valor = valor.replace("\n", "<br/>")
+                linhas.append([
+                    Paragraph(f"<b>{nomes.get(col, col)}</b>", campo_style),
+                    Paragraph(valor, valor_style),
+                ])
+            if linhas:
+                tabela = Table(linhas, colWidths=[155, 330], repeatRows=0, hAlign="LEFT")
+                tabela.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#eef3f8")),
+                    ("GRID", (0, 0), (-1, -1), .35, colors.HexColor("#b7c4d1")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ]))
+                elementos.append(tabela)
+            if n < len(dfp):
+                elementos.append(Spacer(1, 12))
+                elementos.append(Paragraph("—", ParagraphStyle("Separador", parent=styles["BodyText"], alignment=TA_CENTER, textColor=colors.HexColor("#aaaaaa"))))
+                elementos.append(Spacer(1, 4))
+
+    doc.build(elementos)
+    return output.getvalue()
+
+
+def gerar_docx_cadastros_foruns(df, titulo="Relatório de Cadastros de Fóruns do Idoso", resumo=None):
+    """Gera relatório DOCX editável, organizado em fichas por cadastro."""
+    documento = docx.Document()
+    secao = documento.sections[0]
+    secao.top_margin = docx.shared.Cm(1.5)
+    secao.bottom_margin = docx.shared.Cm(1.5)
+    secao.left_margin = docx.shared.Cm(1.8)
+    secao.right_margin = docx.shared.Cm(1.8)
+
+    titulo_doc = documento.add_paragraph()
+    titulo_doc.alignment = docx.enum.text.WD_ALIGN_PARAGRAPH.CENTER
+    run = titulo_doc.add_run(titulo)
+    run.bold = True
+    run.font.size = docx.shared.Pt(18)
+
+    p = documento.add_paragraph(f"Gerado em: {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
+    p.alignment = docx.enum.text.WD_ALIGN_PARAGRAPH.CENTER
+
+    if resumo:
+        documento.add_heading("Resumo", level=2)
+        tabela_resumo = documento.add_table(rows=1, cols=2)
+        tabela_resumo.style = "Table Grid"
+        tabela_resumo.rows[0].cells[0].text = "Indicador"
+        tabela_resumo.rows[0].cells[1].text = "Quantidade"
+        for k, v in resumo.items():
+            cells = tabela_resumo.add_row().cells
+            cells[0].text = str(k)
+            cells[1].text = str(v)
+
+    if df is None or df.empty:
+        documento.add_paragraph("Nenhum cadastro encontrado para os filtros selecionados.")
+    else:
+        dfp = df.copy().fillna("")
+        nomes = {
+            "id_cadastro": "ID do cadastro", "data_cadastro": "Data do cadastro", "status": "Status",
+            "distrito": "Distrito", "subprefeitura": "Subprefeitura", "nome_interessado": "Interessado",
+            "cpf": "CPF", "email": "E-mail", "telefone": "Telefone", "nome_forum_proposto": "Fórum proposto",
+            "nome_forum_existente": "Fórum existente", "endereco_forum": "Endereço do Fórum",
+            "pessoas_interessadas": "Pessoas interessadas", "forma_contato": "Forma preferencial de contato",
+            "horario_contato": "Melhor horário para contato", "observacoes": "Observações",
+            "motivacao": "Motivação", "assuntos_prioritarios": "Assuntos prioritários",
+            "local_reunioes": "Local para reuniões", "local_disponivel": "Local disponível",
+        }
+        ordem = [c for c in nomes if c in dfp.columns]
+        ordem += [c for c in dfp.columns if c not in ordem and c != "data_cadastro_dt"]
+
+        for n, (_, row) in enumerate(dfp.iterrows(), 1):
+            documento.add_heading(f"Cadastro #{n}", level=2)
+            tabela = documento.add_table(rows=0, cols=2)
+            tabela.style = "Table Grid"
+            for col in ordem:
+                valor = str(row.get(col, "")).strip()
+                if not valor or valor.lower() == "nan":
+                    continue
+                cells = tabela.add_row().cells
+                cells[0].text = nomes.get(col, col)
+                cells[1].text = valor
+                for run in cells[0].paragraphs[0].runs:
+                    run.bold = True
+            if n < len(dfp):
+                documento.add_paragraph()
+
+    output = io.BytesIO()
+    documento.save(output)
     return output.getvalue()
 
 # --- BARRA LATERAL ---
@@ -256,24 +539,364 @@ with st.sidebar:
             st.session_state["modo_edicao"] = False
             st.rerun()
 
-# --- CABEÇALHO ---
+# --- CABEÇALHO / IDENTIDADE VISUAL ---
+st.markdown("""
+<style>
+/* Tipografia mais confortável para público idoso */
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stWidgetLabel"] p,
+[data-testid="stCaptionContainer"] {
+    font-size: 1.02rem;
+    line-height: 1.55;
+}
+[data-testid="stWidgetLabel"] p {
+    font-weight: 650;
+}
+button[kind="secondary"], button[kind="primary"] {
+    min-height: 44px;
+    font-size: 1rem !important;
+}
+button[data-baseweb="tab"] {
+    font-size: 1rem !important;
+    font-weight: 650 !important;
+    padding: 12px 14px !important;
+}
+[data-testid="stMetricValue"] {
+    font-size: 2rem !important;
+}
+.idoso-hero {
+    border: 2px solid #1f7a4d;
+    border-radius: 18px;
+    padding: 22px 24px;
+    background: linear-gradient(135deg, rgba(31,122,77,.16), rgba(255,193,7,.10));
+    margin: 12px 0 20px 0;
+}
+.idoso-hero h2 {
+    margin: 0 0 7px 0;
+    font-size: 1.55rem;
+}
+.idoso-hero p {
+    margin: 0;
+    font-size: 1.05rem;
+}
+.idoso-card {
+    border: 1px solid rgba(128,128,128,.35);
+    border-radius: 14px;
+    padding: 16px;
+    min-height: 125px;
+    background: rgba(128,128,128,.07);
+}
+.idoso-card h4 { margin: 0 0 7px 0; font-size: 1.08rem; }
+.idoso-card p { margin: 0; font-size: .98rem; }
+</style>
+""", unsafe_allow_html=True)
+
 if os.path.exists("logo.png"):
     st.image("logo.png", width="stretch")
 
-st.subheader("Painel Geral de Gestão: Políticas e Atenção ao Idoso - SP")
+st.title("Painel de Gestão do Idoso — São Paulo")
+st.caption("Informação, acompanhamento e participação social em um só lugar.")
 st.markdown("---")
 
+@st.dialog("📝 Cadastro de Interesse — Fórum do Idoso", width="large")
+def modal_cadastro_forum():
+    st.info("Preencha os dados abaixo. As informações serão utilizadas para contato e acompanhamento da proposta do Fórum do Idoso.")
+
+    with st.form("form_cadastro_forum", clear_on_submit=False):
+        st.markdown("#### 1. Localização")
+        col1, col2 = st.columns(2)
+        with col1:
+            distrito = st.selectbox("Bairro / Distrito *", DISTRITOS_SP, key="forum_distrito")
+        subp_sugerida = MAPA_DISTRITO_SUBPREFEITURA.get(distrito, SUBPREFEITURAS_SP[0])
+        with col2:
+            subprefeitura = st.selectbox("Subprefeitura responsável *", SUBPREFEITURAS_SP, index=SUBPREFEITURAS_SP.index(subp_sugerida), key="forum_subprefeitura")
+
+        col1, col2, col3 = st.columns([2, 1, 1])
+        with col1:
+            cep = st.text_input("CEP do endereço do Fórum", max_chars=9, key="forum_cep")
+        with col2:
+            numero_endereco = st.text_input("Número", key="forum_numero")
+        with col3:
+            complemento = st.text_input("Complemento", key="forum_complemento")
+        endereco = st.text_input("Endereço de correspondência / referência do Fórum", key="forum_endereco")
+        ponto_referencia = st.text_input("Ponto de referência", key="forum_ponto")
+
+        st.markdown("#### 2. Situação atual do Fórum")
+        forum_status = st.radio(
+            "Você sabe informar se seu bairro/distrito já dispõe de algum Fórum do Idoso cadastrado? *",
+            ["Sim", "Não", "Não sei informar"],
+            horizontal=True,
+            key="forum_status"
+        )
+        col1, col2 = st.columns(2)
+        with col1:
+            nome_forum_existente = st.text_input("Se sim, informe o nome do Fórum", key="forum_existente_nome")
+        with col2:
+            contato_forum_existente = st.text_input("Se souber, informe contato/site do Fórum existente", key="forum_existente_contato")
+
+        st.markdown("#### 3. Pessoa interessada")
+        col1, col2 = st.columns(2)
+        with col1:
+            nome_interessado = st.text_input("Nome completo *", key="forum_nome")
+        with col2:
+            cpf = st.text_input("CPF *", max_chars=14, key="forum_cpf")
+        col1, col2 = st.columns(2)
+        with col1:
+            email = st.text_input("E-mail para contato *", key="forum_email")
+        with col2:
+            telefone = st.text_input("Telefone / WhatsApp *", key="forum_telefone")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            tipo_participacao = st.selectbox(
+                "Como você pretende participar?",
+                ["Organizador(a) / articulador(a)", "Integrante", "Voluntário(a)", "Apoio", "Ainda não sei", "Outro"],
+                key="forum_tipo_participacao"
+            )
+        with col2:
+            pessoas_interessadas = st.number_input("Quantas pessoas já demonstraram interesse?", min_value=0, max_value=10000, value=0, step=1, key="forum_qtd")
+
+        st.markdown("#### 4. Proposta")
+        nome_forum_proposto = st.text_input("Nome pretendido para o Fórum, se já houver uma ideia", key="forum_nome_proposto")
+        tem_local_reuniao = st.radio("Já existe um local disponível para reuniões?", ["Sim", "Não", "Em negociação"], horizontal=True, key="forum_local")
+        local_reuniao = st.text_input("Se houver, qual é o local disponível ou pretendido?", key="forum_local_nome")
+        assuntos_prioritarios = st.text_area("Quais assuntos ou necessidades dos idosos do bairro você considera prioritários?", key="forum_assuntos")
+        motivacao = st.text_area("Por que você gostaria de participar ou ajudar a criar esse Fórum?", key="forum_motivacao")
+        observacoes = st.text_area("Outras informações que considera importantes", key="forum_observacoes")
+
+        st.markdown("#### 5. Contato e autorização")
+        melhor_horario = st.selectbox("Melhor horário para contato", ["Qualquer horário", "Manhã", "Tarde", "Noite"], key="forum_horario")
+        forma_contato = st.selectbox("Forma preferencial de contato", ["WhatsApp", "Telefone", "E-mail"], key="forum_forma_contato")
+        consentimento = st.checkbox("Autorizo o uso dos dados fornecidos para contato e acompanhamento desta proposta de Fórum do Idoso. *", key="forum_consentimento")
+
+        st.markdown("---")
+        col_enviar, col_cancelar = st.columns(2)
+        with col_enviar:
+            enviar = st.form_submit_button("✅ ENVIAR CADASTRO", type="primary", use_container_width=True)
+        with col_cancelar:
+            cancelar = st.form_submit_button("↩️ FECHAR", use_container_width=True)
+
+        if cancelar:
+            st.rerun()
+
+        if enviar:
+            cpf_numeros = re.sub(r"\D", "", cpf)
+            email_ok = bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email.strip()))
+            if not nome_interessado.strip() or len(cpf_numeros) != 11 or not email_ok or not telefone.strip() or not consentimento:
+                st.error("Confira os campos obrigatórios: nome, CPF válido, e-mail válido, telefone e autorização de uso dos dados.")
+            else:
+                agora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                dados_cadastro = {
+                    "id_cadastro": datetime.now().strftime("FORUM-%Y%m%d%H%M%S%f"),
+                    "data_cadastro": agora,
+                    "status": "Novo",
+                    "distrito": distrito,
+                    "subprefeitura": subprefeitura,
+                    "cep": cep.strip(),
+                    "endereco_forum": endereco.strip(),
+                    "numero": numero_endereco.strip(),
+                    "complemento": complemento.strip(),
+                    "ponto_referencia": ponto_referencia.strip(),
+                    "forum_ja_cadastrado": forum_status,
+                    "nome_forum_existente": nome_forum_existente.strip(),
+                    "contato_forum_existente": contato_forum_existente.strip(),
+                    "nome_interessado": nome_interessado.strip(),
+                    "cpf": formatar_cpf(cpf_numeros),
+                    "email": email.strip(),
+                    "telefone": formatar_telefone(telefone),
+                    "tipo_participacao": tipo_participacao,
+                    "pessoas_interessadas": int(pessoas_interessadas),
+                    "nome_forum_proposto": nome_forum_proposto.strip(),
+                    "local_reuniao": tem_local_reuniao,
+                    "local_reuniao_detalhe": local_reuniao.strip(),
+                    "assuntos_prioritarios": assuntos_prioritarios.strip(),
+                    "motivacao": motivacao.strip(),
+                    "observacoes": observacoes.strip(),
+                    "melhor_horario": melhor_horario,
+                    "forma_contato": forma_contato,
+                    "consentimento": "Sim"
+                }
+                ok, mensagem = registrar_cadastro_forum(dados_cadastro)
+                if ok:
+                    st.success(mensagem)
+                    time.sleep(1)
+                    st.rerun()
+                else:
+                    st.error(mensagem)
+
+# --- CENTRAL DE CADASTROS DE FÓRUNS (SOMENTE NO MODO EDIÇÃO) ---
+if st.session_state["modo_edicao"]:
+    st.markdown("## 🧓 Central de Cadastros — Fóruns do Idoso")
+    df_foruns_admin = ler_aba("cadastro_foruns")
+    if df_foruns_admin.empty:
+        st.info("Ainda não há cadastros de interesse em Fóruns do Idoso.")
+    else:
+        if "data_cadastro" in df_foruns_admin.columns:
+            df_foruns_admin["data_cadastro_dt"] = pd.to_datetime(df_foruns_admin["data_cadastro"], dayfirst=True, errors="coerce")
+        else:
+            df_foruns_admin["data_cadastro_dt"] = pd.NaT
+        total_cad=len(df_foruns_admin)
+        hoje_cad=int((df_foruns_admin["data_cadastro_dt"].dt.date == datetime.now().date()).sum())
+        distritos_cad=int(df_foruns_admin.get("distrito",pd.Series(dtype=str)).replace("",pd.NA).dropna().nunique())
+        status_series=df_foruns_admin.get("status",pd.Series(["Novo"]*len(df_foruns_admin),index=df_foruns_admin.index)).fillna("Novo").replace("", "Novo")
+        novos_cad=int((status_series.astype(str).str.lower()=="novo").sum())
+        m1,m2,m3,m4=st.columns(4)
+        m1.metric("📋 Total de cadastros",total_cad)
+        m2.metric("🆕 Novos",novos_cad)
+        m3.metric("📅 Cadastrados hoje",hoje_cad)
+        m4.metric("📍 Distritos envolvidos",distritos_cad)
+        with st.expander("🔎 Filtrar e acompanhar cadastros",expanded=True):
+            c1,c2,c3=st.columns(3)
+            distritos_opts=sorted([str(x) for x in df_foruns_admin.get("distrito",pd.Series(dtype=str)).dropna().unique() if str(x).strip()])
+            status_opts=sorted([str(x) for x in status_series.unique() if str(x).strip()])
+            with c1: filtro_distrito=st.selectbox("Distrito",["Todos"]+distritos_opts,key="filtro_forum_distrito")
+            with c2: filtro_status=st.selectbox("Status",["Todos"]+status_opts,key="filtro_forum_status")
+            with c3: busca_forum=st.text_input("🔍 Buscar nome, e-mail, telefone ou Fórum",key="busca_forum")
+            df_filtrado=df_foruns_admin.copy()
+            if filtro_distrito!="Todos" and "distrito" in df_filtrado.columns: df_filtrado=df_filtrado[df_filtrado["distrito"].astype(str)==filtro_distrito]
+            if filtro_status!="Todos" and "status" in df_filtrado.columns: df_filtrado=df_filtrado[df_filtrado["status"].fillna("Novo").replace("","Novo").astype(str)==filtro_status]
+            if busca_forum.strip():
+                termo=busca_forum.strip().lower(); mask=pd.Series(False,index=df_filtrado.index)
+                for col in ["nome","email","telefone","nome_forum","distrito","subprefeitura"]:
+                    if col in df_filtrado.columns: mask=mask|df_filtrado[col].astype(str).str.lower().str.contains(termo,na=False)
+                df_filtrado=df_filtrado[mask]
+            st.caption(f"Exibindo **{len(df_filtrado)}** cadastro(s) de **{len(df_foruns_admin)}**.")
+            cols_admin=[c for c in df_filtrado.columns if c!="data_cadastro_dt"]
+            with st.expander("📋 Ver todos os dados dos cadastros", expanded=False):
+                st.dataframe(df_filtrado[cols_admin], width="stretch", hide_index=True)
+
+            st.markdown("#### ✏️ Acompanhamento dos cadastros")
+            if "id_cadastro" in df_filtrado.columns:
+                cols_gestao = [c for c in ["id_cadastro", "data_cadastro", "distrito", "nome_interessado", "status", "observacoes"] if c in df_filtrado.columns]
+                df_gestao = df_filtrado[cols_gestao].copy()
+                if "status" in df_gestao.columns:
+                    status_opcoes = ["Novo", "Em análise", "Em contato", "Fórum em formação", "Fórum cadastrado", "Arquivado"]
+                    df_gestao["status"] = df_gestao["status"].fillna("Novo").replace("", "Novo")
+                    df_gestao_edit = st.data_editor(
+                        df_gestao, hide_index=True, width="stretch",
+                        column_config={
+                            "id_cadastro": st.column_config.TextColumn("ID", disabled=True),
+                            "data_cadastro": st.column_config.TextColumn("Data", disabled=True),
+                            "distrito": st.column_config.TextColumn("Distrito", disabled=True),
+                            "nome_interessado": st.column_config.TextColumn("Interessado", disabled=True),
+                            "status": st.column_config.SelectboxColumn("Status", options=status_opcoes, required=True),
+                            "observacoes": st.column_config.TextColumn("Observações"),
+                        },
+                        key="editor_status_foruns"
+                    )
+                    if st.button("💾 Salvar acompanhamento dos cadastros", key="salvar_status_foruns"):
+                        df_base = ler_aba("cadastro_foruns")
+                        if not df_base.empty and "id_cadastro" in df_base.columns:
+                            atualizacoes = df_gestao_edit.set_index("id_cadastro")
+                            for idx_base, row_base in df_base.iterrows():
+                                id_base = str(row_base.get("id_cadastro", ""))
+                                if id_base in atualizacoes.index:
+                                    if "status" in atualizacoes.columns:
+                                        df_base.at[idx_base, "status"] = atualizacoes.loc[id_base, "status"]
+                                    if "observacoes" in atualizacoes.columns:
+                                        df_base.at[idx_base, "observacoes"] = atualizacoes.loc[id_base, "observacoes"]
+                            if salvar_aba(df_base, "cadastro_foruns"):
+                                st.success("Acompanhamento atualizado com sucesso!")
+                                st.rerun()
+
+                # Exclusão protegida: exige seleção, confirmação explícita e senha de edição já validada.
+                st.markdown("#### 🗑️ Excluir cadastro")
+                if "id_cadastro" in df_filtrado.columns and not df_filtrado.empty:
+                    opcoes_exclusao = []
+                    mapa_exclusao = {}
+                    for _, r in df_filtrado.iterrows():
+                        rid = str(r.get("id_cadastro", "")).strip()
+                        if not rid:
+                            continue
+                        nome_r = str(r.get("nome_interessado", "")).strip() or "Sem nome"
+                        dist_r = str(r.get("distrito", "")).strip() or "Sem distrito"
+                        rotulo = f"{nome_r} — {dist_r} — {rid}"
+                        opcoes_exclusao.append(rotulo)
+                        mapa_exclusao[rotulo] = rid
+
+                    if opcoes_exclusao:
+                        cadastro_excluir = st.selectbox(
+                            "Selecione o cadastro que deseja excluir",
+                            ["Nenhum"] + opcoes_exclusao,
+                            key="cadastro_forum_excluir"
+                        )
+                        confirmar_exclusao = st.checkbox(
+                            "Confirmo que desejo excluir definitivamente este cadastro do Google Sheets.",
+                            key="confirmar_exclusao_forum"
+                        )
+                        if st.button("🗑️ Excluir cadastro selecionado", type="secondary", key="excluir_cadastro_forum"):
+                            if cadastro_excluir == "Nenhum":
+                                st.warning("Selecione um cadastro para excluir.")
+                            elif not confirmar_exclusao:
+                                st.warning("Marque a confirmação antes de excluir.")
+                            else:
+                                id_excluir = mapa_exclusao[cadastro_excluir]
+                                df_base = ler_aba("cadastro_foruns")
+                                if not df_base.empty and "id_cadastro" in df_base.columns:
+                                    antes = len(df_base)
+                                    df_base = df_base[df_base["id_cadastro"].astype(str).str.strip() != id_excluir].copy()
+                                    if len(df_base) == antes:
+                                        st.error("O cadastro selecionado não foi encontrado na base atual.")
+                                    elif salvar_aba(df_base, "cadastro_foruns"):
+                                        st.success("Cadastro excluído com sucesso.")
+                                        st.rerun()
+
+            st.markdown("#### 📄 Relatórios")
+            status_filtrado=df_filtrado.get("status",pd.Series(index=df_filtrado.index,dtype=str)).fillna("Novo").replace("","Novo")
+            resumo={"Total de cadastros":len(df_filtrado),"Novos":int((status_filtrado.astype(str).str.lower()=="novo").sum()),"Distritos envolvidos":int(df_filtrado.get("distrito",pd.Series(index=df_filtrado.index,dtype=str)).replace("",pd.NA).dropna().nunique())}
+            r1,r2,r3=st.columns(3)
+            with r1:
+                st.download_button("📊 Baixar relatório em Excel",data=df_para_excel(df_filtrado[cols_admin]),file_name="Relatorio_Cadastros_Foruns.xlsx",mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",key="download_relatorio_foruns_excel")
+            with r2:
+                st.download_button("🖨️ Gerar relatório PDF para imprimir",data=gerar_pdf_cadastros_foruns(df_filtrado[cols_admin],resumo=resumo),file_name="Relatorio_Cadastros_Foruns.pdf",mime="application/pdf",key="download_relatorio_foruns_pdf")
+            with r3:
+                st.download_button("📝 Baixar relatório em Word",data=gerar_docx_cadastros_foruns(df_filtrado[cols_admin],resumo=resumo),file_name="Relatorio_Cadastros_Foruns.docx",mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",key="download_relatorio_foruns_docx")
+        st.markdown("---")
+
 # --- ABAS DA APLICAÇÃO ---
-aba_crono, aba_subpref, aba_conselheiros, aba_anotacoes, aba_registros, aba_mapa, aba_noticias, aba_sobre = st.tabs([
-    "📋 Cronograma (Distritos)",
+aba_inicio, aba_crono, aba_subpref, aba_conselheiros, aba_anotacoes, aba_registros, aba_mapa, aba_noticias, aba_sobre = st.tabs([
+    "🏠 Início",
+    "📋 Cronograma",
     "🏛️ Subprefeituras",
-    "👥 Conselheiros Municipais",
-    "📝 Anotações Importantes",
-    "📌 Registros / Casas de Repouso",
-    "🗺️ Fotos, Mapas e Legendas",
-    "📰 Notícias e Publicações",
+    "👥 Conselheiros",
+    "📝 Anotações",
+    "📌 Registros",
+    "🗺️ Fotos e Mapas",
+    "📰 Notícias",
     "ℹ️ Sobre"
 ])
+
+# --- ABA INICIAL: LEITURA SIMPLIFICADA ---
+with aba_inicio:
+    st.markdown("""
+    <div class="idoso-hero">
+        <h2>🧓 Bem-vindo ao Painel do Idoso</h2>
+        <p>Use as opções acima para consultar informações, documentos e registros. Os textos e controles foram organizados para facilitar a leitura e o uso.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown("### 📣 Participe da criação de Fóruns do Idoso")
+    st.markdown("""
+    <div class="idoso-hero" style="border-color:#d59b00;">
+        <h2>🤝 Seu bairro precisa de um Fórum do Idoso?</h2>
+        <p>Conte para nós. O cadastro é simples e ajuda a identificar pessoas interessadas em organizar a participação social no bairro.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    if st.button("📣 CADASTRAR INTERESSE EM UM FÓRUM DO IDOSO", type="primary", use_container_width=True, key="btn_abrir_forum_inicio"):
+        modal_cadastro_forum()
+
+    st.markdown("### 🧭 O que você encontra aqui")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown('<div class="idoso-card"><h4>📋 Cronograma</h4><p>Consulte informações organizadas por distrito e acompanhe os dados disponíveis.</p></div>', unsafe_allow_html=True)
+    with c2:
+        st.markdown('<div class="idoso-card"><h4>👥 Pessoas e serviços</h4><p>Veja conselheiros, subprefeituras, registros e informações de apoio.</p></div>', unsafe_allow_html=True)
+    with c3:
+        st.markdown('<div class="idoso-card"><h4>📰 Documentos</h4><p>Acesse fotos, mapas, boletins, notícias e publicações.</p></div>', unsafe_allow_html=True)
+
+    st.markdown("### 💡 Como usar")
+    st.info("Escolha uma das abas no topo. Para administrar dados, inserir documentos ou acompanhar os cadastros de Fóruns, o responsável deve ativar o **Modo Edição** no menu lateral.")
 
 # --- ABA 1: CRONOGRAMA ---
 with aba_crono:
