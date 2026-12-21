@@ -542,53 +542,135 @@ with st.sidebar:
 # --- CABEÇALHO / IDENTIDADE VISUAL ---
 st.markdown("""
 <style>
-/* Tipografia mais confortável para público idoso */
+/* Tema claro, simples e confortável para pessoas idosas */
+:root {
+    --azul: #2f6f95;
+    --azul-claro: #eaf4f9;
+    --verde: #3f7d5a;
+    --verde-claro: #edf7f0;
+    --texto: #3f3a33;
+    --texto-suave: #6b6257;
+    --borda: #ded4c5;
+    --fundo-card: #ffffff;
+}
+
 [data-testid="stMarkdownContainer"] p,
 [data-testid="stMarkdownContainer"] li,
 [data-testid="stWidgetLabel"] p,
 [data-testid="stCaptionContainer"] {
-    font-size: 1.02rem;
-    line-height: 1.55;
+    font-size: 1.04rem;
+    line-height: 1.6;
+    color: var(--texto);
 }
 [data-testid="stWidgetLabel"] p {
     font-weight: 650;
 }
+[data-testid="stSidebar"] {
+    background: #efe6d8;
+    border-right: 1px solid var(--borda);
+}
+[data-testid="stSidebar"] * {
+    color: var(--texto);
+}
 button[kind="secondary"], button[kind="primary"] {
-    min-height: 44px;
-    font-size: 1rem !important;
+    min-height: 48px;
+    font-size: 1.03rem !important;
+    border-radius: 10px !important;
+}
+button[kind="primary"] {
+    background: var(--azul) !important;
+    border-color: var(--azul) !important;
 }
 button[data-baseweb="tab"] {
-    font-size: 1rem !important;
+    font-size: 1.02rem !important;
     font-weight: 650 !important;
-    padding: 12px 14px !important;
+    padding: 13px 14px !important;
+    color: #334e5f !important;
 }
 [data-testid="stMetricValue"] {
-    font-size: 2rem !important;
+    font-size: 2.05rem !important;
+    color: #234f6a;
+}
+[data-testid="stMetricLabel"] {
+    font-size: 1rem !important;
 }
 .idoso-hero {
-    border: 2px solid #1f7a4d;
-    border-radius: 18px;
+    border: 1px solid #bcd3df;
+    border-left: 6px solid var(--azul);
+    border-radius: 14px;
     padding: 22px 24px;
-    background: linear-gradient(135deg, rgba(31,122,77,.16), rgba(255,193,7,.10));
-    margin: 12px 0 20px 0;
+    background: #ffffff;
+    margin: 12px 0 22px 0;
 }
 .idoso-hero h2 {
-    margin: 0 0 7px 0;
-    font-size: 1.55rem;
+    margin: 0 0 8px 0;
+    font-size: 1.65rem;
+    color: #244f68;
 }
 .idoso-hero p {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.08rem;
+    color: var(--texto);
+}
+.st-key-forum_cta_box {
+    background: #ffffff !important;
+    border: 1px solid #d59b00 !important;
+    border-left: 6px solid #d59b00 !important;
+    border-radius: 14px !important;
+    padding: 18px 22px !important;
+    margin: 8px 0 22px 0 !important;
+}
+.st-key-forum_cta_box h2 {
+    margin: 0 0 8px 0 !important;
+    font-size: 1.55rem !important;
+    color: #244f68 !important;
+}
+.st-key-forum_cta_box p {
+    margin: 0 !important;
+    font-size: 1.06rem !important;
+    color: var(--texto) !important;
+}
+.st-key-forum_cta_box div[data-testid="stButton"] button {
+    min-height: 58px !important;
+    background: #f7c4c4 !important;
+    color: #111111 !important;
+    border: 1px solid #d98f8f !important;
+    border-radius: 10px !important;
+    font-size: 1.02rem !important;
+    font-weight: 800 !important;
+    line-height: 1.2 !important;
+}
+.st-key-forum_cta_box div[data-testid="stButton"] button:hover {
+    background: #f2b0b0 !important;
+    border-color: #c87878 !important;
+    color: #111111 !important;
 }
 .idoso-card {
-    border: 1px solid rgba(128,128,128,.35);
+    border: 1px solid var(--borda);
     border-radius: 14px;
-    padding: 16px;
-    min-height: 125px;
-    background: rgba(128,128,128,.07);
+    padding: 18px;
+    min-height: 130px;
+    background: var(--fundo-card);
 }
-.idoso-card h4 { margin: 0 0 7px 0; font-size: 1.08rem; }
-.idoso-card p { margin: 0; font-size: .98rem; }
+.idoso-card h4 {
+    margin: 0 0 8px 0;
+    font-size: 1.12rem;
+    color: #315f78;
+}
+.idoso-card p {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--texto-suave);
+}
+[data-testid="stExpander"] {
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    background: #fffdf9;
+}
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -876,15 +958,15 @@ with aba_inicio:
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("### 📣 Participe da criação de Fóruns do Idoso")
-    st.markdown("""
-    <div class="idoso-hero" style="border-color:#d59b00;">
-        <h2>🤝 Seu bairro precisa de um Fórum do Idoso?</h2>
-        <p>Conte para nós. O cadastro é simples e ajuda a identificar pessoas interessadas em organizar a participação social no bairro.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    if st.button("📣 CADASTRAR INTERESSE EM UM FÓRUM DO IDOSO", type="primary", use_container_width=True, key="btn_abrir_forum_inicio"):
-        modal_cadastro_forum()
+    st.markdown("### Participe da criação de Fóruns do Idoso")
+    with st.container(border=True, key="forum_cta_box"):
+        col_texto, col_acao = st.columns([2.6, 1.0], vertical_alignment="center")
+        with col_texto:
+            st.markdown("<h2>🤝 Seu bairro precisa de um Fórum do Idoso?</h2>", unsafe_allow_html=True)
+            st.markdown("<p>Conte para nós. O cadastro é simples e ajuda a identificar pessoas interessadas em organizar a participação social no bairro.</p>", unsafe_allow_html=True)
+        with col_acao:
+            if st.button("📣 CADASTRAR INTERESSE", use_container_width=True, key="btn_abrir_forum_inicio"):
+                modal_cadastro_forum()
 
     st.markdown("### 🧭 O que você encontra aqui")
     c1, c2, c3 = st.columns(3)
