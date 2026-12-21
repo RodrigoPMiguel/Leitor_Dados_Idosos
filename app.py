@@ -677,7 +677,7 @@ button[data-baseweb="tab"] {
 if os.path.exists("logo.png"):
     st.image("logo.png", width="stretch")
 
-st.title("Painel de Gestão do Idoso — São Paulo")
+st.title("Painel de Gestão do Idoso — CMI São Paulo")
 st.caption("Informação, acompanhamento e participação social em um só lugar.")
 st.markdown("---")
 
