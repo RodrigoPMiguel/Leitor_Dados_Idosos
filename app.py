@@ -978,7 +978,7 @@ with aba_inicio:
         st.markdown('<div class="idoso-card"><h4>📰 Documentos</h4><p>Acesse fotos, mapas, boletins, notícias e publicações.</p></div>', unsafe_allow_html=True)
 
     st.markdown("### 💡 Como usar")
-    st.info("Escolha uma das abas no topo. Para administrar dados, inserir documentos ou acompanhar os cadastros de Fóruns, o responsável deve ativar o **Modo Edição** no menu lateral.")
+    st.info("Escolha uma das abas no topo. Para extrair dados, visualizar documentos ou acompanhar noticias, é possível cadastrar interesse em participar ou criar um novo Fórum.")
 
 # --- ABA 1: CRONOGRAMA ---
 with aba_crono:
